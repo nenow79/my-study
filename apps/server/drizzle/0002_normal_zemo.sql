@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `entry_id` text;

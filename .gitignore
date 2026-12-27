@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.env
+scripts/benchmark/local/
+scripts/benchmark/references/
+sample_pages/
+.aider*

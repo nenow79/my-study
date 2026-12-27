@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798381922806,
+      "tag": "0000_elite_talon",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798386530403,
+      "tag": "0001_material_mauler",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798386996562,
+      "tag": "0002_normal_zemo",
+      "breakpoints": true
+    }
+  ]
+}

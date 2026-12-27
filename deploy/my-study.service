@@ -1,0 +1,25 @@
+[Unit]
+Description=My Study
+After=network.target
+
+[Service]
+Type=simple
+User=my-study
+Group=my-study
+WorkingDirectory=/opt/my-study/current
+Environment=NODE_ENV=production
+Environment=MY_STUDY_DATA_DIR=/var/lib/my-study
+EnvironmentFile=/etc/my-study/server.env
+StateDirectory=my-study
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node /opt/my-study/current/apps/server/dist/server.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+{
+  "name": "my-study",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @my-study/shared && concurrently -n server,web -c blue,green \"npm run dev -w @my-study/server\" \"npm run dev -w @my-study/web\"",
+    "build": "npm run build -w @my-study/shared && npm run build -w @my-study/server && npm run build -w @my-study/web",
+    "test": "npm run build -w @my-study/shared && npm run test -w @my-study/shared && npm run test -w @my-study/server && npm run test -w @my-study/web",
+    "lint": "eslint .",
+    "typecheck": "npm run build -w @my-study/shared && npm run typecheck -w @my-study/shared && npm run typecheck -w @my-study/server && npm run typecheck -w @my-study/web",
+    "db:migrate": "npm run db:migrate -w @my-study/server",
+    "start": "npm run start -w @my-study/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.13.3",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

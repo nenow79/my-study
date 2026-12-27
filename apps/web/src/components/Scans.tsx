@@ -1,0 +1,397 @@
+import { CameraView } from "./Camera";
+import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { apiUrl, request, getBook } from "../lib/api";
+import type { Session, Entry, Book } from "../lib/types";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+import { Card } from "./ui/card";
+
+type Cost = { cost: number; known: number; unknown: number };
+export type Task = Cost & {
+  id: string;
+  model: string;
+  status: string;
+  error: string | null;
+  result: Record<string, string | number | null> | null;
+};
+export function costLabel(tasks: Cost[]) {
+  const amount = tasks.reduce((sum, t) => sum + t.cost, 0) / 1e9;
+  if (!tasks.some((t) => t.known)) return "Koszt nieznany";
+  return (
+    (tasks.some((t) => t.unknown) ? "Suma znanych opłat " : "") +
+    amount.toFixed(9).replace(/0+$/, "").replace(/\.$/, "") +
+    " USD"
+  );
+}
+export function useRemote<T>(path: string) {
+  return useQuery({ queryKey: ["scan", path], queryFn: () => request<T>(path), enabled: !!path });
+}
+export function useAction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, body, method = "POST" }: { path: string; body?: unknown; method?: string }) =>
+      request(path, { method, body: JSON.stringify(body) }),
+    onSuccess: () => client.invalidateQueries(),
+  });
+}
+export function Events() {
+  const client = useQueryClient();
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const stream = new EventSource(apiUrl("/events"));
+    stream.onmessage = () => {
+      setOnline(true);
+      void client.invalidateQueries();
+    };
+    stream.onerror = () => setOnline(false);
+    return () => stream.close();
+  }, [client]);
+  return online ? null : (
+    <p role="alert" className="bg-amber-100 p-3">
+      Utracono połączenie z serwerem. Ponawiam połączenie…
+    </p>
+  );
+}
+const labels: Record<string, string> = {
+  standard: "Transkrypcja",
+  retry: "Trudne strony",
+  cover: "Okładka lub strona tytułowa",
+  study: "Opracowania",
+};
+export function Models() {
+  const models = useRemote<Record<string, string>>("/models");
+  const save = useAction();
+  return (
+    <Card>
+      <h1 className="text-xl font-semibold">Modele OpenRouter</h1>
+      {models.data && (
+        <form
+          className="mt-4 grid max-w-xl gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate({
+              path: "/models",
+              method: "PUT",
+              body: Object.fromEntries(new FormData(e.currentTarget)),
+            });
+          }}
+        >
+          {Object.entries(labels).map(([name, label]) => (
+            <label key={name}>
+              {label}
+              <Input name={name} defaultValue={models.data[name]} required />
+            </label>
+          ))}
+          <Button type="submit">Zapisz modele</Button>
+          {save.isSuccess && "Zapisano"}
+        </form>
+      )}
+      {(save.error ?? models.error)?.message}
+    </Card>
+  );
+}
+export function BookScan({ id, compact = false }: { id: string; compact?: boolean }) {
+  const info = useRemote<Cost & { cover?: string }>("/books/" + id + "/cost").data;
+  return (
+    <>
+      {info?.cover && (
+        <img
+          className="mb-3 h-32 rounded"
+          alt="Okładka"
+          src={apiUrl("/photos/" + info.cover + "/thumb")}
+        />
+      )}
+      {!compact && (
+        <div className="my-3 flex flex-wrap items-center gap-3 text-sm">
+          <StartScan books={[{ id, title: "" }]} />
+          {info && costLabel([info])}
+        </div>
+      )}
+    </>
+  );
+}
+export function DraftLinks({ books }: { books: Book[] }) {
+  const drafts = useRemote<(Session & { total: number; done: number; errors: number })[]>("/drafts");
+  if (!drafts.data?.length) return null;
+  return (
+    <Card>
+      <h2 className="font-semibold">Niedokończone sesje</h2>
+      {drafts.data.map((s) => (
+        <Link className="mt-2 block text-teal-800 underline" key={s.id} to={"/sessions/" + s.id}>
+          Wznów · {books.find((b) => b.id === s.bookId)?.title} · {s.done}/{s.total} zdjęć · błędy{" "}
+          {s.errors}
+        </Link>
+      ))}
+    </Card>
+  );
+}
+export function useSession() {
+  const { id } = useParams();
+  return useRemote<{ session: Session }>("/sessions/" + id);
+}
+export function useChapters(id: string) {
+  return useQuery({ queryKey: ["book", id], queryFn: () => getBook(id) });
+}
+export function upload(file: File, id: string, query = "", signal?: AbortSignal) {
+  return request<{ id: string }>("/photos/" + id + query, {
+    method: "PUT",
+    body: file,
+    headers: { "Content-Type": "application/octet-stream" },
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000),
+  });
+}
+const states: Record<string, string> = {
+  queued: "W kolejce",
+  running: "Rozpoznawanie",
+  done: "Gotowe",
+  failed: "Błąd",
+  unknown: "Sprawdź wynik",
+  stopping: "Kończenie",
+  cancelled: "Anulowano",
+};
+export function pending(task: Task) {
+  return ["queued", "running", "stopping"].includes(task.status);
+}
+export function Photo({
+  task,
+  cover = false,
+  remove = false,
+}: {
+  task: Task;
+  cover?: boolean;
+  remove?: boolean;
+}) {
+  const action = useAction();
+  const [zoom, setZoom] = useState(false);
+  const path = "/photos/" + task.id;
+  function run(name: string) {
+    if (name === "remove" && !confirm("Usunąć zdjęcie z serwera?")) return;
+    if (
+      task.unknown &&
+      ["retry", "better"].includes(name) &&
+      !confirm("Możliwa kolejna opłata. Ponowić?")
+    )
+      return;
+    action.mutate({ path: "/jobs/" + task.id + "/" + name });
+  }
+  return (
+    <div className="my-3 space-y-2 text-sm">
+      <button type="button" className="block cursor-zoom-in" onClick={() => setZoom(!zoom)}>
+        <img
+          alt="Powiększ lub zmniejsz zdjęcie"
+          className={zoom ? "w-full" : "h-36 rounded"}
+          src={apiUrl(path + (zoom ? "/ai" : "/thumb"))}
+        />
+      </button>
+      <a className="text-teal-800 underline" href={apiUrl(path + "/original")}>
+        Pobierz oryginał
+      </a>
+      <p>
+        {states[task.status]} · {task.model} · {costLabel([task])}
+      </p>
+      {task.error && <p className="text-red-700">{task.error}</p>}
+      <div className="flex flex-wrap gap-2">
+        {pending(task) ? (
+          <Button size="sm" onClick={() => run("stop")}>
+            Anuluj zadanie
+          </Button>
+        ) : (
+          <>
+            <Button size="sm" variant="outline" onClick={() => run("retry")}>
+              Ponów
+            </Button>
+            {!cover && (
+              <Button size="sm" variant="outline" onClick={() => run("better")}>
+                Model awaryjny
+              </Button>
+            )}
+          </>
+        )}
+        {remove && (
+          <Button size="sm" variant="ghost" onClick={() => run("remove")}>
+            Usuń zdjęcie
+          </Button>
+        )}
+      </div>
+      {action.error?.message}
+    </div>
+  );
+}
+export function Covers({ select, selected }: { select: (task?: Task) => void; selected?: string }) {
+  const [camera, setCamera] = useState(false);
+  const covers = useRemote<Task[]>("/covers");
+  const add = useMutation({
+    mutationFn: ({ file, id }: { file: File; id: string }) => upload(file, id),
+    onSuccess: () => covers.refetch(),
+  });
+  return (
+    <div className="mt-4">
+      <label>
+        Okładka lub strona tytułowa
+        <Input
+          type="file"
+          accept="image/*"
+          disabled={add.isPending}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) add.mutate({ file: f, id: crypto.randomUUID() });
+          }}
+        />
+      </label>
+      <Button
+        className="mt-2"
+        variant="outline"
+        disabled={add.isPending}
+        onClick={() => setCamera(true)}
+      >
+        Sfotografuj okładkę
+      </Button>
+      {camera && (
+        <CameraView
+          disabled={add.isPending}
+          status=""
+          onClose={() => setCamera(false)}
+          onPhoto={(file) => {
+            setCamera(false);
+            add.mutate({ file, id: crypto.randomUUID() });
+          }}
+        />
+      )}
+      {add.error && (
+        <div role="alert">
+          {add.error.message} · Zamknięcie widoku grozi utratą zdjęcia.
+          <Button onClick={() => add.mutate(add.variables)}>Ponów wysyłanie</Button>
+        </div>
+      )}
+      {covers.data?.map((t) => (
+        <div key={t.id}>
+          <Photo task={t} cover remove />
+          <Button disabled={pending(t)} onClick={() => select(selected === t.id ? undefined : t)}>
+            {selected === t.id ? "Odłącz okładkę" : "Użyj okładki i uzupełnij formularz"}
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+export function EntryEditor({ entry, version }: { entry: Entry; version: number }) {
+  const photos = useRemote<Task[]>(entry.imagePath ? "/entries/" + entry.id + "/photos" : "").data;
+  const [text, setText] = useState(entry.markdown);
+  const edit = useAction();
+  return (
+    <details className="my-3 border-t pt-2">
+      <summary className="cursor-pointer">
+        Strona {entry.pageNumber ?? "bez numeru"} · {entry.markdown.slice(0, 55)}…
+      </summary>
+      {photos?.map((task) => (
+        <div key={task.id}>
+          <Photo task={task} remove />
+          {task.result?.markdown && task.result.markdown !== entry.markdown && (
+            <Button onClick={() => setText(String(task.result?.markdown))}>
+              Porównaj nową transkrypcję
+            </Button>
+          )}
+        </div>
+      ))}
+      <div className="my-3 grid gap-3 md:grid-cols-2">
+        <pre className="whitespace-pre-wrap">{entry.markdown}</pre>
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} />
+      </div>
+      <Button
+        disabled={!text.trim() || text === entry.markdown}
+        onClick={() =>
+          edit.mutate({
+            path: "/entries/" + entry.id,
+            method: "PATCH",
+            body: { version, markdown: text },
+          })
+        }
+      >
+        Zatwierdź zastąpienie
+      </Button>
+      <Button
+        variant="ghost"
+        onClick={() => {
+          setText(entry.markdown);
+          for (const task of photos ?? []) edit.mutate({ path: "/jobs/" + task.id + "/reject" });
+        }}
+      >
+        Odrzuć
+      </Button>
+      {edit.error?.message}
+    </details>
+  );
+}
+
+export function StartScan({ books }: { books: Pick<Book, "id" | "title">[] }) {
+  const [open, setOpen] = useState(false);
+  const [book, setBook] = useState("");
+  const [chapter, setChapter] = useState("");
+  const id = book || books[0]?.id || "";
+  const detail = useQuery({ queryKey: ["book", id], queryFn: () => getBook(id), enabled: open && !!id });
+  const navigate = useNavigate();
+  const start = useMutation({
+    mutationFn: async () => {
+      if (chapter)
+        return (
+          await request<{ session: Session }>("/chapters/" + chapter + "/sessions", { method: "POST" })
+        ).session;
+      return request<Session>("/books/" + id + "/sessions", { method: "POST" });
+    },
+    onSuccess: (s) => navigate("/sessions/" + s.id),
+  });
+  if (!books.length) return null;
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Skanuj</Button>
+      {open && (
+        <dialog
+          open
+          className="fixed inset-0 z-30 m-auto w-96 max-w-full rounded-xl border bg-white p-5 shadow-xl"
+        >
+          <h2 className="text-lg font-semibold">Nowa sesja</h2>
+          {books[0]?.title && (
+            <select
+              className="my-2 w-full rounded border p-2"
+              aria-label="Książka"
+              value={id}
+              onChange={(e) => {
+                setBook(e.target.value);
+                setChapter("");
+              }}
+            >
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            className="my-3 w-full rounded border p-2"
+            aria-label="Rozdział"
+            value={chapter}
+            onChange={(e) => setChapter(e.target.value)}
+          >
+            <option value="">Rozpoznaj rozdziały ze zdjęć</option>
+            {detail.data?.chapters.map((c) => (
+              <option value={c.id} key={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+          <Button disabled={start.isPending} onClick={() => start.mutate()}>
+            Rozpocznij
+          </Button>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            Anuluj
+          </Button>
+          {start.error?.message}
+        </dialog>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["page", "chapterNumber", "chapterTitle", "markdown"],
+  "properties": {
+    "page": { "type": ["integer", "null"] },
+    "chapterNumber": { "type": ["string", "null"] },
+    "chapterTitle": { "type": ["string", "null"] },
+    "markdown": { "type": "string" }
+  }
+}
