@@ -1,5 +1,5 @@
 import { MoveToTrash } from "./TrashPage";
-import { EntryEditor } from "../components/Scans";
+import { EntryEditor, useAction } from "../components/Scans";
 import { formatFragments } from "../lib/utils";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -14,11 +14,78 @@ import {
 } from "@my-study/shared";
 import { createSession, getChapter } from "../lib/api";
 import { downloadText, safeFilename } from "../lib/download";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import type { ChapterSummary } from "../lib/types";
 import { Button } from "../components/ui/button";
 import { Card, CardDescription, CardTitle } from "../components/ui/card";
 import { CopyPanel } from "../components/CopyPanel";
 import { MarkdownView } from "../components/MarkdownView";
 import { DraftPanel } from "../components/DraftPanel";
+
+function ChapterHeading({ chapter }: { chapter: ChapterSummary }) {
+  const save = useAction();
+  const [draft, setDraft] = useState<{ title: string; number: string } | null>(null);
+  if (!draft) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="min-w-0 break-words text-3xl font-semibold tracking-tight text-stone-900">
+          {chapter.number && chapter.number + ". "}{chapter.title}
+        </h1>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Edytuj tytuł i numer rozdziału"
+          onClick={() => {
+            save.reset();
+            setDraft({ title: chapter.title, number: chapter.number ?? "" });
+          }}
+        >
+          <PenLine className="h-4 w-4" /> Edytuj
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="space-y-3"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !save.isPending) setDraft(null);
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!draft.title.trim() || save.isPending) return;
+        save.mutate({
+          path: "/chapters/" + chapter.id,
+          method: "PATCH",
+          body: { title: draft.title.trim(), number: draft.number.trim() || null },
+        }, { onSuccess: () => setDraft(null) });
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-[minmax(16rem,1fr)_9rem]">
+        <div>
+          <Label htmlFor="edit-title">Tytuł rozdziału</Label>
+          <Input id="edit-title" autoFocus required maxLength={300} disabled={save.isPending}
+            value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
+        </div>
+        <div>
+          <Label htmlFor="edit-number">Numer (opcjonalny)</Label>
+          <Input id="edit-number" maxLength={32} disabled={save.isPending}
+            value={draft.number} onChange={e => setDraft({ ...draft, number: e.target.value })} />
+        </div>
+      </div>
+      {save.error && <p role="alert" className="text-sm text-red-700">{save.error.message}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!draft.title.trim() || save.isPending}>
+          {save.isPending ? "Zapisywanie…" : "Zapisz"}
+        </Button>
+        <Button variant="outline" disabled={save.isPending} onClick={() => setDraft(null)}>
+          Anuluj
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 export function ChapterPage() {
   const approved: string[] = useLocation().state?.approved ?? [];
@@ -103,7 +170,7 @@ export function ChapterPage() {
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight text-stone-900">{titleLabel}</h1>
+            <ChapterHeading key={chapter.id} chapter={chapter} />
             <p className="mt-2 text-sm text-stone-500">
               {chapter.pageCount > 0 && `${chapter.pageCount} str. · `}
               {formatFragments(entries.length)}

@@ -162,6 +162,22 @@ test("flow from book to approved source survives restart", async () => {
     ]);
     assert.match(bookSource, /Treść strony 181\./);
     assert.doesNotMatch(bookSource, /Niezatwierdzona treść/);
+
+    const url = "/my-study/api/chapters/" + chapter.id;
+    const bookUrl = "/my-study/api/books/" + book.id;
+    const rename = (title: string, number: string | null) =>
+      app.inject({ method: "PATCH", url, payload: { title, number } });
+    assert.equal((await rename("  ", "7")).statusCode, 400);
+    assert.equal((await rename(" Uczenie się ", "7")).statusCode, 200);
+    const updated = (await app.inject(url)).json();
+    assert.deepEqual(updated.entries, restarted.body.entries);
+    assert.deepEqual(updated.draftSession, restarted.body.draftSession);
+    assert.equal((await app.inject(bookUrl)).json().chapters[0].title, "Uczenie się");
+    for (const path of [url, bookUrl]) {
+      assert.match((await app.inject(path + "/source")).json().markdown, /## 7\. Uczenie się/);
+    }
+    assert.equal((await rename("Uczenie się", null)).json().chapter.number, null);
+    assert.match((await app.inject(url + "/source")).json().markdown, /## Uczenie się/);
     await app.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
