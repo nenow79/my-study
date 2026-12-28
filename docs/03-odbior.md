@@ -87,3 +87,18 @@ Próbka lokalna `sample_pages/Photos-2-001`, strony 186–187. Na zdjęciu pierw
 - Gdy na kolejnych pełnych stronach wyraz kończy się przeniesieniem, a po oznaczonej ilustracji tekst zaczyna się małą literą, aplikacja łączy wyraz i kończy akapit. Następnie wstawia znacznik strony, ilustrację i resztę tekstu. Reguła działa podczas składania źródła, bez zmieniania zapisanych ujęć ani dodatkowego wywołania AI.
 - Sprawdzono składanie Markdown i TXT po ręcznym skorygowaniu końca strony i oznaczeniu wykresu według zdjęć. Przykład wynikowy to `186-187-ciaglosc.md` w katalogu próbki, poza Git. Testy automatyczne obejmują również lukę, fragment, niepełną ramkę i niepewny odczyt.
 - Do weryfikacji pozostaje rozpoznawanie granic przez OpenRouter na nowych zdjęciach. Stare transkrypcje bez oznaczeń wymagają ręcznej korekty lub ponownego rozpoznania z zachowanych zdjęć.
+
+## 3.4 Biblioteka, strony, kopie i czytnik — 28.12.2026
+
+**Opracowania AI — on hold.** Decyzją właściciela odkładamy generowanie opracowań i powiązane scenariusze odbioru. Wyszukiwanie dotyczy obecnie książek i zatwierdzonej treści rozdziałów.
+
+| Sprawdzenie | Wynik lokalny |
+|---|---|
+| Kopia i odtwarzanie | Test z otwartą bazą WAL, zdjęciami i odpowiedzią zastępczą OpenRouter. Po dwóch kopiach z limitem jednej pozostała jedna. Odtworzona aplikacja zwróciła tekst, szkic i identyczne bajty obu oryginałów. Próby nadpisania katalogu oraz odtworzenia z błędnym manifestem zostały odrzucone. |
+| Harmonogram | systemd-analyze verify zaakceptował usługę i timer. bash -n zaakceptował instalator. Aktywacja na docelowym serwerze pozostaje do wykonania podczas aktualizacji. |
+| SQLite FTS5 | Test API sprawdził tytuł, autora, tag, polskie litery, krótką frazę, archiwum, ukrywanie szkicu i kosza, przywracanie oraz aktualizacje po edycji i usunięciu. |
+| Zatwierdzone strony | Test odrzucił błędną kolejność i nieaktualną wersję. Sprawdzono numerację, kolejność i tekst w eksporcie oraz usunięcie ujęcia ze zdjęciem bez utraty zdjęcia sesji roboczej. |
+| Przeglądarki | Chromium i Firefox przez Playwright na Linux, widok 390 × 844, tymczasowa baza i produkcyjna kompilacja pod /my-study/. Sprawdzono edycję książki i tagów, archiwizację, przywracanie, wyszukanie frazy z formatowaniem Markdown, podświetlenie, zmianę kolejności strzałkami, numeru i usunięcie strony. W czytniku sprawdzono zmianę wielkości pisma, motyw, pełny ekran, spis treści i powrót do miejsca po odświeżeniu. |
+| Kontrole | 24/24 testy npm, typecheck, lint i build przeszły. Vite ostrzega o pakiecie JS większym niż 500 kB. |
+
+Do sprawdzenia po wdrożeniu pozostają timer i miejsce na dysku, niezależna kopia poza serwerem, działanie nowych funkcji na fizycznym telefonie i przeciąganie uchwytem. Kopie automatyczne oraz procedurę odtwarzania opisuje [README](../README.md#automatyczne-kopie-i-odtwarzanie).

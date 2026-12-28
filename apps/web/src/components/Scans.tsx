@@ -115,13 +115,13 @@ export function BookScan({ id, compact = false }: { id: string; compact?: boolea
 }
 export function DraftLinks({ books }: { books: Book[] }) {
   const remove = useAction();
-  const drafts = useRemote<(Session & { chapterTitle?: string; total: number; done: number; errors: number })[]>("/drafts");
+  const drafts = useRemote<(Session & { bookTitle: string; chapterTitle?: string; total: number; done: number; errors: number })[]>("/drafts");
   if (!drafts.data?.length) return null;
   return (
     <Card>
       <h2 className="font-semibold">Niedokończone sesje</h2>
       {drafts.data.map((s) => {
-        const name = [books.find(b => b.id === s.bookId)?.title, s.chapterTitle,
+        const name = [books.find(b => b.id === s.bookId)?.title ?? s.bookTitle, s.chapterTitle,
           new Date(s.createdAt).toLocaleString("pl-PL")].filter(Boolean).join(" · ");
         return (
           <div key={s.id} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
@@ -289,9 +289,57 @@ export function Covers({ select, selected }: { select: (task?: Task) => void; se
     </div>
   );
 }
-export function EntryEditor({ entry, version }: { entry: Entry; version: number }) {
+export function Pages({ entries, chapterId, version }: {
+  entries: Entry[]; chapterId: string; version: number;
+}) {
+  const change = useAction();
+  function move(from: number, to: number) {
+    if (from < 0 || from === to || to < 0 || to >= entries.length || change.isPending) return;
+    const order = entries.map(e => e.id);
+    order.splice(to, 0, order.splice(from, 1)[0]!);
+    change.mutate({ path: "/chapters/" + chapterId + "/order", method: "PUT", body: { version, order } });
+  }
+  return (
+    <div>
+      <p className="my-3 text-sm">Przeciągnij uchwyt lub użyj strzałek. Zmiana kolejności zapisuje się od razu.</p>
+      {change.error && <p role="alert" className="text-red-700">{change.error.message}</p>}
+      {entries.map((entry, index) => (
+        <div key={entry.id} className="border-t py-3"
+          onDragOver={e => e.preventDefault()}
+          onDrop={e => {
+            e.preventDefault();
+            const id = e.dataTransfer.getData("application/x-study-entry");
+            move(entries.findIndex(item => item.id === id), index);
+          }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span draggable className="cursor-grab px-2 text-xl" title="Przeciągnij"
+              onDragStart={e => e.dataTransfer.setData("application/x-study-entry", entry.id)}>⠿</span>
+            <span className="text-sm">{index + 1} / {entries.length}</span>
+            {entry.imagePath && <img className="h-14 w-12 object-contain" loading="lazy"
+              alt="" src={apiUrl("/photos/" + entry.imagePath + "/thumb")} />}
+            <Button variant="outline" aria-label="Przenieś wyżej" disabled={!index || change.isPending}
+              onClick={() => move(index, index - 1)}>↑</Button>
+            <Button variant="outline" aria-label="Przenieś niżej" disabled={index === entries.length - 1 || change.isPending}
+              onClick={() => move(index, index + 1)}>↓</Button>
+            <Button variant="ghost" className="ml-auto text-red-700" disabled={change.isPending}
+              onClick={() => {
+                if (window.confirm("Trwale usunąć ujęcie " + (index + 1) + " (strona " +
+                  (entry.pageNumber ?? "bez numeru") + ") wraz z tekstem i zdjęciami? Tej operacji nie można cofnąć."))
+                  change.mutate({ path: "/entries/" + entry.id, method: "DELETE", body: { version } });
+              }}>Usuń ujęcie</Button>
+          </div>
+          <EntryEditor key={entry.updatedAt} entry={entry} version={version} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EntryEditor({ entry, version }: { entry: Entry; version: number }) {
   const photos = useRemote<Task[]>(entry.imagePath ? "/entries/" + entry.id + "/photos" : "").data;
   const [text, setText] = useState(entry.markdown);
+  const [number, setNumber] = useState(String(entry.pageNumber ?? ""));
+  const pageNumber = number ? Number(number) : null;
   const edit = useAction();
   return (
     <details className="my-3 border-t pt-2">
@@ -308,26 +356,31 @@ export function EntryEditor({ entry, version }: { entry: Entry; version: number 
           )}
         </div>
       ))}
+      <label className="mt-3 block max-w-48 text-sm">Numer strony
+        <Input type="number" min={1} max={100000} value={number} onChange={e => setNumber(e.target.value)} />
+      </label>
       <div className="my-3 grid gap-3 md:grid-cols-2">
         <pre className="whitespace-pre-wrap">{entry.markdown}</pre>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       <Button
-        disabled={!text.trim() || text === entry.markdown}
+        disabled={edit.isPending || !text.trim() || (text === entry.markdown && pageNumber === entry.pageNumber) ||
+          (pageNumber !== null && (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 100000))}
         onClick={() =>
           edit.mutate({
             path: "/entries/" + entry.id,
             method: "PATCH",
-            body: { version, markdown: text },
+            body: { version, markdown: text, pageNumber },
           })
         }
       >
-        Zatwierdź zastąpienie
+        Zapisz zmiany
       </Button>
       <Button
         variant="ghost"
         onClick={() => {
           setText(entry.markdown);
+          setNumber(String(entry.pageNumber ?? ""));
           for (const task of photos ?? []) edit.mutate({ path: "/jobs/" + task.id + "/reject" });
         }}
       >

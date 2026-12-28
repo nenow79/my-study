@@ -1,0 +1,20 @@
+[Unit]
+Description=My Study daily verified backup
+After=my-study.service
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+Restart=on-failure
+RestartSec=5min
+User=my-study
+Group=my-study
+UMask=0077
+Environment=MY_STUDY_DATA_DIR=/var/lib/my-study
+EnvironmentFile=/etc/my-study/server.env
+ExecStart=/usr/bin/python3 /opt/my-study/current/deploy/backup.py backup ${MY_STUDY_DATA_DIR} /var/backups/my-study-auto
+ProtectSystem=strict
+ReadWritePaths=/var/backups/my-study-auto /var/lib/my-study
+NoNewPrivileges=true
+PrivateTmp=true

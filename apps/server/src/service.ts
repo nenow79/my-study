@@ -280,6 +280,12 @@ export class StudyService {
     return mapBook(this.getBookRow(id));
   }
 
+  archiveBook(id: string, archived: boolean) {
+    this.getBookRow(id);
+    this.db.update(books).set({ archivedAt: archived ? nowIso() : null }).where(eq(books.id, id)).run();
+    return mapBook(this.getBookRow(id));
+  }
+
   updateBook(id: string, input: BookUpdate): BookDto {
     this.getBookRow(id);
     const updates: Partial<typeof books.$inferInsert> = { updatedAt: nowIso() };

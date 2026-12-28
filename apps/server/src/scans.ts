@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { z } from "zod";
 import { eq, and, isNull } from "drizzle-orm";
 import { bookInputSchema, sessionItemInputSchema } from "@my-study/shared";
-import { jobs, sessions, settings, chapterEntries, chapters, sessionItems } from "./db/schema.js";
+import { books, jobs, sessions, settings, chapterEntries, chapters, sessionItems } from "./db/schema.js";
 import type { Db } from "./db/client.js";
 import { HttpError } from "./errors.js";
 import { Queue, models } from "./queue.js";
@@ -102,6 +102,7 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
         return {
           id: row.id,
           bookId: row.bookId,
+          bookTitle: service.getBookRow(row.bookId).title,
           chapterId: row.chapterId,
           createdAt: row.createdAt,
           chapterTitle: row.chapterId ? service.getChapterRow(row.chapterId).title : undefined,
@@ -266,18 +267,53 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
     } else queue.retry(job, action === "better");
     return { ok: true };
   });
+  function bumpVersion(tx: Db, chapterId: string, version: number, ts: string) {
+    const chapter = service.getChapterRow(chapterId);
+    const changed = tx.update(chapters)
+      .set({ updatedAt: ts, contentVersion: version + 1 })
+      .where(and(eq(chapters.id, chapterId), eq(chapters.contentVersion, version))).run();
+    if (!changed.changes) throw new HttpError(409, "Rozdział się zmienił. Odśwież widok.");
+    tx.update(books).set({ lastActivityAt: ts }).where(eq(books.id, chapter.bookId)).run();
+  }
+  const versioned = z.object({ version: z.number().int().nonnegative() });
+  api.delete("/entries/:id", async req => {
+    const { id } = idSchema.parse(req.params);
+    const { version } = versioned.parse(req.body);
+    const entry = checkEntry(id);
+    db.transaction(tx => {
+      bumpVersion(tx, entry.chapterId, version, new Date().toISOString());
+      const sources = tx.select().from(jobs).where(eq(jobs.entryId, id)).all();
+      for (const source of new Set([id, ...sources.map(j => j.id)])) {
+        tx.delete(sessionItems).where(eq(sessionItems.id, source)).run();
+      }
+      tx.delete(chapterEntries).where(eq(chapterEntries.id, id)).run();
+    });
+    queue.clean();
+    return { deleted: true };
+  });
+  api.put("/chapters/:id/order", async req => {
+    const { id } = idSchema.parse(req.params);
+    const { version, order } = versioned.extend({ order: z.array(z.uuid()).min(1) }).parse(req.body);
+    db.transaction(tx => {
+      bumpVersion(tx, id, version, new Date().toISOString());
+      const rows = tx.select({ id: chapterEntries.id }).from(chapterEntries)
+        .where(eq(chapterEntries.chapterId, id)).all();
+      const ids = new Set(order);
+      if (ids.size !== order.length || rows.length !== ids.size || rows.some(r => !ids.has(r.id)))
+        throw new HttpError(400, "Lista musi obejmować wszystkie ujęcia tego rozdziału dokładnie raz.");
+      order.forEach((entryId, position) => {
+        tx.update(chapterEntries).set({ position }).where(eq(chapterEntries.id, entryId)).run();
+      });
+    });
+    return { ok: true };
+  });
   api.patch("/entries/:id", async (req) => {
     const { id } = idSchema.parse(req.params);
     const input = sessionItemInputSchema.extend({ version: z.number().int() }).parse(req.body);
     const entry = checkEntry(id);
     const ts = new Date().toISOString();
     db.transaction((tx) => {
-      const changed = tx
-        .update(chapters)
-        .set({ updatedAt: ts, contentVersion: input.version + 1 })
-        .where(and(eq(chapters.id, entry.chapterId), eq(chapters.contentVersion, input.version)))
-        .run();
-      if (!changed.changes) throw new HttpError(409, "Odśwież rozdział");
+      bumpVersion(tx, entry.chapterId, input.version, ts);
       tx.update(chapterEntries)
         .set({ markdown: input.markdown, pageNumber: input.pageNumber, updatedAt: ts })
         .where(eq(chapterEntries.id, id))

@@ -235,3 +235,13 @@ function plainText(node: Nodes): string {
 export function markdownToText(markdown: string): string {
   return plainText(markdownParser.parse(markdown)).trim() + "\n";
 }
+
+// Keep character offsets aligned with the original text for highlighting.
+export function searchKey(text: string) {
+  return text.replace(/\p{Lu}/gu, letter => {
+    const lower = letter.toLowerCase();
+    return lower.length === letter.length ? lower : letter;
+  }).replace(/[ąćęłńóśźż]/g, letter =>
+    letter.replace("ł", "l").normalize("NFD")[0]!
+  ).replace(/\s+/g, " ");
+}

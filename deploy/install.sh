@@ -10,7 +10,7 @@ MY_STUDY_PUBLIC_PREFIX=/my-study/ npm run build
 sudo install -d /opt/my-study/releases
 release=$(sudo mktemp -d /opt/my-study/releases/release.XXXXXXXX)
 sudo chmod 755 "$release"
-sudo rsync -aR package.json package-lock.json node_modules apps/server/{package.json,dist,drizzle} apps/web/{package.json,dist} packages/shared/{package.json,dist} scripts/benchmark/prompt-final.txt "$release/"
+sudo rsync -aR package.json package-lock.json node_modules apps/server/{package.json,dist,drizzle} apps/web/{package.json,dist} packages/shared/{package.json,dist} scripts/benchmark/prompt-final.txt deploy/backup.py "$release/"
 for dir in apps/server apps/web packages/shared; do
     if [[ -d $dir/node_modules ]]; then
         sudo rsync -aR "$dir/node_modules" "$release/"
@@ -23,11 +23,14 @@ fi
 sudo install -d /opt/my-study /etc/my-study
 sudo install -m 600 .env /etc/my-study/server.env
 sudo ln -sfnT "$release" /opt/my-study/current
+sudo install -d -o my-study -g my-study -m 700 /var/backups/my-study-auto
+sudo install -m 644 deploy/my-study-backup.{service,timer} /etc/systemd/system/
 sudo install -m 644 deploy/my-study.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable my-study
 sudo systemctl restart my-study
 curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/my-study/api/health
+sudo systemctl enable --now my-study-backup.timer
 password_file=/etc/nginx/my-study.htpasswd
 if ! sudo test -e "$password_file"; then
     sudo htpasswd -cB "$password_file" study

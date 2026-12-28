@@ -1,6 +1,7 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -13,7 +14,7 @@ import { plan } from "../src/review.js";
 
 test("restart resumes only queued photos, preserves originals and charges once", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "scan-"));
-  const config = loadConfig({ dataDir: dir, dbPath: join(dir, "test.db"), openrouterApiKey: "test" });
+  const config = loadConfig({ dataDir: dir, dbPath: join(dir, "my-study.sqlite"), openrouterApiKey: "test" });
   let app = await buildApp(config);
   t.after(async () => {
     await app.close();
@@ -113,6 +114,35 @@ test("restart resumes only queued photos, preserves originals and charges once",
     payload: photo,
   });
   assert.equal(upload.statusCode, 200);
+  // Online WAL snapshot with both a retained original and an unfinished upload.
+  const backup = join(config.rootDir, "deploy/backup.py");
+  const snapshots = join(dir, "copies");
+  const restored = join(dir, "restored");
+  const snapshot = () => execFileSync("python3", [backup, "backup", dir, snapshots, "--keep", "1"],
+    { encoding: "utf8" }).trim();
+  snapshot();
+  const copy = snapshot();
+  assert.equal(readdirSync(snapshots).length, 1);
+  execFileSync("python3", [backup, "restore", copy, restored]);
+  const restore = (target: string) => spawnSync("python3", [backup, "restore", copy, target]);
+  assert.notEqual(restore(restored).status, 0);
+  writeFileSync(join(copy, "manifest.json"), "{}");
+  assert.notEqual(restore(join(dir, "bad")).status, 0);
+  const recovered = await buildApp({ ...config, dataDir: restored, dbPath: join(restored, "my-study.sqlite") });
+  try {
+    assert.match((await recovered.inject(chapterUrl + "/source")).json().markdown, /Tekst strony/);
+    assert.equal((await recovered.inject(chapterUrl)).json().draftSession.id, draft.id);
+    for (const id of [second, temp])
+      assert.deepEqual((await recovered.inject(api + "/photos/" + id + "/original")).rawPayload, photo);
+    const removed = await recovered.inject({
+      method: "DELETE", url: api + "/entries/" + second, payload: { version: 1 },
+    });
+    assert.equal(removed.statusCode, 200);
+    assert.equal((await recovered.inject(api + "/photos/" + second + "/original")).statusCode, 404);
+    assert.equal((await recovered.inject(api + "/photos/" + temp + "/original")).statusCode, 200);
+  } finally {
+    await recovered.close();
+  }
   await app.inject({ method: "POST", url: api + "/sessions/" + draft.id + "/cancel" });
   assert.equal((await app.inject(api + "/photos/" + temp + "/original")).statusCode, 404);
   assert.deepEqual((await app.inject(api + "/photos/" + second + "/original")).rawPayload, photo);

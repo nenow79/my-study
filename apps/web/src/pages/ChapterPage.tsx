@@ -1,5 +1,5 @@
 import { MoveToTrash } from "./TrashPage";
-import { EntryEditor, useAction } from "../components/Scans";
+import { Pages, useAction } from "../components/Scans";
 import { formatFragments } from "../lib/utils";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -20,7 +20,7 @@ import type { ChapterSummary } from "../lib/types";
 import { Button } from "../components/ui/button";
 import { Card, CardDescription, CardTitle } from "../components/ui/card";
 import { CopyPanel } from "../components/CopyPanel";
-import { MarkdownView } from "../components/MarkdownView";
+import { Reader } from "../components/Reader";
 import { DraftPanel } from "../components/DraftPanel";
 
 function ChapterHeading({ chapter }: { chapter: ChapterSummary }) {
@@ -245,17 +245,11 @@ export function ChapterPage() {
           </CardDescription>
         ) : (
           <div className="mt-4">
-            <MarkdownView markdown={composed.body} />
-            <details className="mt-5">
-              <summary className="cursor-pointer">Ujęcia i poprawki</summary>
-              {entries.map((entry) => (
-                <EntryEditor
-                  key={entry.id + entry.updatedAt}
-                  entry={entry}
-                  version={chapter.contentVersion}
-                />
-              ))}
+            <details className="mb-5">
+              <summary className="cursor-pointer font-semibold text-teal-800">Strony i poprawki ({entries.length})</summary>
+              <Pages entries={entries} chapterId={chapter.id} version={chapter.contentVersion} />
             </details>
+            <Reader key={id} id={id} markdown={composed.body} />
           </div>
         )}
       </Card>

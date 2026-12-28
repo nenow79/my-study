@@ -1,5 +1,7 @@
 # Etap 3 — implementacja i odbiór My Study
 
+**Aktualizacja 28.12.2026 — opracowania AI są on hold.** Do czasu wznowienia przez właściciela pomijamy ich implementację i testy we wszystkich etapach. Priorytetem są kopie, zarządzanie stronami, biblioteka i czytnik.
+
 ## Polecenie do nowego czatu
 
 > Przeczytaj specyfikacja.md, docs/03-implementacja.md i raport docs/02-wyniki.md z poprzedniego etapu, jeśli jest dostępny. Wykonaj etap 3 w obecnym projekcie. Zacznij od działającego przepływu od zdjęć do jednego źródła w NotebookLM. Realizuj kolejne części wraz z testami. Zachowaj narzędzia benchmarku. Dokumentuj wyniki, ograniczenia i instrukcję wdrożenia. Sprawdzenie aparatu na telefonie zaplanuj po wdrożeniu bety.
@@ -34,7 +36,7 @@ Każdy krok ma wynik możliwy do sprawdzenia. Podział określa kolejność prac
 ### 3.4 Czytanie, biblioteka i opracowania
 
 - Uzupełnij widoki książki i rozdziału, czytnik, lokalne preferencje, wyszukiwanie, archiwum, kosz i uproszczone koszty.
-- Zrealizuj sześć trybów opracowań i własną instrukcję, wybór języka, blokadę edycji, oznaczanie nieaktualności i obsługę długich rozdziałów.
+- **On hold.** Po wznowieniu zrealizuj sześć trybów opracowań i własną instrukcję, wybór języka, blokadę edycji, oznaczanie nieaktualności i obsługę długich rozdziałów.
 - **Odbiór.** Przejdź scenariusze biblioteki i opracowań. Sprawdź, czy tłumaczenia i streszczenia pozostają poza eksportem źródła, a powrót do ręcznie przerwanego zadania nie miesza różnych wersji materiału.
 
 ### 3.5 Weryfikacja wydania

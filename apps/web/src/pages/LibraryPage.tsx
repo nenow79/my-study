@@ -1,3 +1,4 @@
+import { parseTags } from "../components/BookSettings";
 import { StartScan, Covers, BookScan, DraftLinks } from "../components/Scans";
 import { request } from "../lib/api";
 import { useState, type FormEvent } from "react";
@@ -20,6 +21,7 @@ const emptyForm = {
   language: "",
   subtitle: "",
   description: "",
+  tags: "",
 };
 
 export function LibraryPage() {
@@ -75,6 +77,7 @@ export function LibraryPage() {
       language: form.language.trim() || undefined,
       subtitle: form.subtitle.trim() || undefined,
       description: form.description.trim() || undefined,
+      tags: parseTags(form.tags),
     });
   };
 
@@ -88,6 +91,8 @@ export function LibraryPage() {
           <p className="mt-1 text-stone-500">Twoje książki i przygotowane rozdziały do NotebookLM.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link className="self-center px-2 text-sm text-teal-700 underline" to="/search">Szukaj</Link>
+          <Link className="self-center px-2 text-sm text-teal-700 underline" to="/search?scope=archive">Archiwum</Link>
           <Link className="self-center px-2 text-sm text-teal-700 underline" to="/trash">Kosz</Link>
           <StartScan books={books} />
           <Button onClick={() => setShowForm((value) => !value)}>
@@ -188,6 +193,9 @@ export function LibraryPage() {
                 rows={3}
               />
             </div>
+            <label className="sm:col-span-2">Tagi oddzielone przecinkami
+              <Input value={form.tags} onChange={event => setField("tags", event.target.value)} />
+            </label>
             {(formError || createMutation.error) && (
               <p className="text-sm text-red-700 sm:col-span-2">
                 {formError ?? createMutation.error?.message}
@@ -230,6 +238,7 @@ export function LibraryPage() {
           <Link key={book.id} to={`/books/${book.id}`} className="group block">
             <Card className="h-full transition-shadow group-hover:shadow-md">
               <BookScan id={book.id} compact />
+              <p className="text-sm text-teal-700">{book.tags.join(" · ")}</p>
               <CardTitle className="line-clamp-2 group-hover:text-teal-800">{book.title}</CardTitle>
               <CardDescription className="line-clamp-2">
                 {[book.authors, book.publisher, book.year].filter(Boolean).join(" · ") ||

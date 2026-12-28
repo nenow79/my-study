@@ -1,3 +1,4 @@
+import { BookSettings } from "../components/BookSettings";
 import { MoveToTrash } from "./TrashPage";
 import { BookScan } from "../components/Scans";
 import { formatFragments } from "../lib/utils";
@@ -86,6 +87,8 @@ export function BookPage() {
           <div className="min-w-0">
             <h1 className="text-3xl font-semibold tracking-tight text-stone-900">{book.title}</h1>
             <BookScan id={book.id} />
+            <p className="text-sm text-teal-700">{book.tags.join(" · ")}</p>
+            <BookSettings key={book.id} book={book} />
             {book.subtitle && <p className="mt-1 text-lg text-stone-600">{book.subtitle}</p>}
             <p className="mt-2 text-sm text-stone-500">
               {[book.authors, book.publisher, book.year].filter(Boolean).join(" · ") ||

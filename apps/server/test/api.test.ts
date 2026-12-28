@@ -299,3 +299,57 @@ test("trash respects drafts, separate deletions, expiry and permanent removal", 
   assert.equal((await call("DELETE", "/trash")).json().count, 1);
   assert.equal((await call("POST", book + "/restore")).statusCode, 404);
 });
+
+test("search, archive, tags and versioned page management stay consistent", async t => {
+  const { dir, config } = makeConfig();
+  const app = await buildApp(config);
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const call = (method: "POST" | "GET" | "PATCH" | "PUT" | "DELETE", path: string, payload?: object) =>
+    app.inject({ method, url: "/my-study/api" + path, payload });
+  const book = "/books/" + (await call("POST", "/books", { title: "Test" })).json().book.id;
+  await call("PATCH", book, { title: "Świat", authors: "Łukasz", tags: ["nauka"] });
+  const chapter = "/chapters/" + (await call("POST", book + "/chapters", { title: "Opis" })).json().chapter.id;
+  const draft = "/sessions/" + (await call("POST", chapter + "/sessions")).json().session.id;
+  for (const markdown of ["Źródło i **pamięć**", "Osobny tekst"]) {
+    await call("POST", draft + "/items", { markdown });
+  }
+  const search = async (q: string, extra = "") => {
+    const res = await call("GET", "/search?q=" + encodeURIComponent(q) + extra);
+    assert.equal(res.statusCode, 200, res.body);
+    return res.json();
+  };
+  assert.equal((await search("zrodlo")).chapters.length, 0);
+  assert.equal((await search("swiat")).books.length, 1);
+  assert.equal((await search("lukasz")).books.length, 1);
+  await call("POST", draft + "/approve", {});
+  for (const q of ["zrodlo", "PAMIĘĆ", "pamiec", "Źródło i pamięć", "źr"]) {
+    assert.equal((await search(q, "&tag=nauka")).chapters[0].snippet.includes("Źródło"), true);
+  }
+  assert.equal((await search("zrodlo", "&tag=inny")).chapters.length, 0);
+  await call("PUT", book + "/archive", { archived: true });
+  assert.equal((await call("GET", "/books")).json().books.length, 0);
+  assert.equal((await search("pamiec", "&scope=active")).chapters.length, 0);
+  assert.equal((await search("pamiec")).chapters.length, 1);
+  await call("PUT", book + "/archive", { archived: false });
+  await call("DELETE", chapter);
+  assert.equal((await search("pamiec")).chapters.length, 0);
+  await call("POST", chapter + "/restore");
+  assert.equal((await search("pamiec")).chapters.length, 1);
+  const [a, b] = (await call("GET", chapter)).json().entries;
+  const order = chapter + "/order";
+  assert.equal((await call("PUT", order, { version: 1, order: [a.id, a.id] })).statusCode, 400);
+  assert.equal((await call("PUT", order, { version: 1, order: [b.id, a.id] })).statusCode, 200);
+  assert.equal((await call("GET", chapter)).json().entries[0].id, b.id);
+  const entry = "/entries/" + a.id;
+  assert.equal((await call("DELETE", entry, { version: 1 })).statusCode, 409);
+  await call("PATCH", entry, { version: 2, markdown: "Żółty", pageNumber: 8 });
+  assert.equal((await search("pamiec")).chapters.length, 0);
+  assert.equal((await search("zolty")).chapters.length, 1);
+  assert.match((await call("GET", chapter + "/source")).json().markdown, /Osobny tekst[^]*Strona 8[^]*Żółty/);
+  assert.equal((await call("DELETE", entry, { version: 3 })).statusCode, 200);
+  assert.equal((await search("zolty")).chapters.length, 0);
+  assert.equal((await call("GET", chapter)).json().entries[0].id, b.id);
+});

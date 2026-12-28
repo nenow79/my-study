@@ -139,3 +139,9 @@ body {
 body:has(.camera-view[open]) { overflow: hidden; }
 #draft-panel, #new-markdown { scroll-margin-block-start: 5rem; }
 .reader, h1 { overflow-wrap: anywhere; }
+
+.reading .reader { font-size: inherit; font-family: inherit; overflow-wrap: anywhere; }
+.reading .reader :is(h1,h2,h3,h4,h5,h6) { scroll-margin-top: 9rem; }
+.reading.night .reader :is(blockquote,th,code) { background: #292524; color: #fafaf9; }
+.reading.night .reader a { color: #5eead4; }
+::highlight(study-hit), mark { background-color: #fde68a; color: #292524; }

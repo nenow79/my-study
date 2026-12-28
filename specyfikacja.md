@@ -208,6 +208,8 @@ Pierwsza wersja tworzy tekst w Markdown. Nie wycina ani nie przechowuje ilustrac
 
 ## Opracowania rozdziału
 
+**Status 28.12.2026 — on hold.** Wstrzymujemy wdrażanie opracowań AI, w tym tłumaczeń, generowania, blokad, wyszukiwania opracowań i ich testów odbiorczych. Poniższe wymagania pozostają zapisane na przyszłość. Transkrypcja i rozpoznawanie materiału działają nadal.
+
 Użytkownik wybiera jeden z sześciu gotowych trybów lub wpisuje własną instrukcję dla pojedynczego zadania. Pierwsza wersja nie obejmuje zapisywania własnych szablonów instrukcji.
 
 | Tryb | Oczekiwany wynik |
@@ -334,7 +336,7 @@ Parametry przetwarzania zdjęć i wybór modeli transkrypcji podlegają weryfika
 
 ## Kopie zapasowe
 
-- Administrator serwera odpowiada za wykonywanie, przechowywanie i odtwarzanie kopii zapasowych. Projekt nie obejmuje dedykowanego skryptu, harmonogramu ani panelu do zarządzania kopiami.
+- Administrator serwera odpowiada za wykonywanie, przechowywanie i odtwarzanie kopii zapasowych. Od 28.12.2026 projekt obejmuje skrypt kopii i harmonogram systemd. Domyślna retencja wynosi siedem udanych kopii. Odtwarzanie wymaga weryfikacji spójności i nowego katalogu docelowego.
 - Dokumentacja wdrożeniowa wskaże lokalizację bazy SQLite, okładek, zachowanych oryginałów i plików niedokończonych sesji. Opisze sposób wykonania spójnej kopii bazy w trybie WAL wraz z odpowiadającymi jej plikami.
 
 ## Środowiska i etapy testów
@@ -342,7 +344,7 @@ Parametry przetwarzania zdjęć i wybór modeli transkrypcji podlegają weryfika
 - Priorytetowe środowiska to Android z Chrome na telefonie oraz Linux z Firefoxem na komputerze. Komputer testowy nie ma kamery.
 - Przed wdrożeniem bety na komputerze sprawdzamy import zdjęć z `sample_pages`, przetwarzanie i weryfikację sesji oraz dostępność importu przy braku kamery. Symulacja obrazu z kamery może dodatkowo posłużyć do sprawdzenia interfejsu.
 - Po wdrożeniu bety przez HTTPS sprawdzamy aparat na fizycznym telefonie z Androidem w Chrome i w zainstalowanej PWA. Weryfikujemy uprawnienia, wybór tylnej kamery, ostrość i czytelność druku, orientację zdjęć, serię ujęć bez zapisu w galerii oraz dostępne funkcje latarki, przybliżenia i blokady wygaszania ekranu.
-- Test fotografowania na żywo pozostaje otwarty do czasu weryfikacji na telefonie. Wynik symulacji zapisujemy oddzielnie.
+- Użytkownik potwierdził działanie fotografowania na żywo na telefonie. Wynik symulacji zapisujemy oddzielnie.
 
 ## Kryteria odbioru
 

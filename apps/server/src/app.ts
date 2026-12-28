@@ -1,3 +1,4 @@
+import { registerSearch } from "./search.js";
 import { registerTrash } from "./trash.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -71,6 +72,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
       });
       const queue = registerScans(api, db, config, service);
       registerTrash(api, db, service, queue);
+      registerSearch(api, sqlite);
       api.get("/health", async () => ({ ok: true }));
 
       api.get("/books", async () => ({ books: service.listBooks() }));
@@ -83,6 +85,11 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
 
       api.get("/books/:id", async (request) => {
         return service.getBookDetail(idParam(request.params));
+      });
+
+      api.put("/books/:id/archive", async (req) => {
+        const { archived } = z.object({ archived: z.boolean() }).parse(req.body);
+        return service.archiveBook(idParam(req.params), archived);
       });
 
       api.patch("/books/:id", async (request) => {
