@@ -1,3 +1,4 @@
+import { TrashPage } from "./pages/TrashPage";
 import { SessionPage } from "./components/DraftPanel";
 import { Models } from "./components/Scans";
 import { Link, Route, Routes } from "react-router-dom";
@@ -28,6 +29,7 @@ export function App() {
         <Route path="models" element={<Models />} />
         <Route path="sessions/:id" element={<SessionPage />} />
         <Route index element={<LibraryPage />} />
+        <Route path="trash" element={<TrashPage />} />
         <Route path="books/:id" element={<BookPage />} />
         <Route path="chapters/:id" element={<ChapterPage />} />
         <Route path="*" element={<NotFoundPage />} />

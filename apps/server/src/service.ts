@@ -1,3 +1,4 @@
+import { suggestChapters } from "./assignment.js";
 import { plan } from "./review.js";
 import { jobs } from "./db/schema.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -177,7 +178,7 @@ export class StudyService {
     tx.update(books).set({ lastActivityAt: ts, updatedAt: ts }).where(eq(books.id, bookId)).run();
   }
 
-  private getBookRow(id: string): BookRow {
+  getBookRow(id: string): BookRow {
     const row = this.db
       .select()
       .from(books)
@@ -187,19 +188,22 @@ export class StudyService {
     return row;
   }
 
-  private getChapterRow(id: string): ChapterRow {
+  getChapterRow(id: string): ChapterRow {
     const row = this.db
       .select()
       .from(chapters)
       .where(and(eq(chapters.id, id), isNull(chapters.deletedAt)))
       .get();
     if (!row) throw new HttpError(404, "Nie znaleziono rozdziału");
+    this.getBookRow(row.bookId);
     return row;
   }
 
   private getSessionRow(id: string): SessionRow {
     const row = this.db.select().from(sessions).where(eq(sessions.id, id)).get();
     if (!row) throw new HttpError(404, "Nie znaleziono sesji");
+    this.getBookRow(row.bookId);
+    if (row.chapterId) this.getChapterRow(row.chapterId);
     return row;
   }
 
@@ -312,7 +316,7 @@ export class StudyService {
     const last = this.db
       .select({ position: chapters.position })
       .from(chapters)
-      .where(and(eq(chapters.bookId, bookId), isNull(chapters.deletedAt)))
+      .where(eq(chapters.bookId, bookId))
       .orderBy(desc(chapters.position))
       .limit(1)
       .get();
@@ -550,12 +554,14 @@ export class StudyService {
     }
     if (session.status === "draft") {
       const ts = nowIso();
-      this.db
-        .update(sessions)
-        .set({ status: "cancelled", updatedAt: ts })
-        .where(eq(sessions.id, sessionId))
-        .run();
-      this.touchBook(session.bookId);
+      this.db.transaction((tx) => {
+        tx.delete(sessionItems).where(eq(sessionItems.sessionId, sessionId)).run();
+        tx.update(sessions)
+          .set({ status: "cancelled", review: {}, updatedAt: ts })
+          .where(eq(sessions.id, sessionId))
+          .run();
+        this.touchBook(session.bookId, tx);
+      });
     }
     return this.getSessionDetail(sessionId);
   }
@@ -574,9 +580,15 @@ export class StudyService {
     const items = this.getSessionItems(id);
     const tasks = this.db.select().from(jobs).where(eq(jobs.sessionId, id)).all();
     const costs = tasks.map(({ cost, known, unknown }) => ({ cost, known, unknown }));
+    const automatic = session.chapterId ? {} : suggestChapters(
+      this.db.select().from(chapters)
+        .where(and(eq(chapters.bookId, session.bookId), isNull(chapters.deletedAt))).all(),
+      tasks.filter(t => t.path && t.status === "done" && t.result && !t.result.markdown),
+      session.review.targets,
+    );
     const groups = new Map<string, SessionItemRow[]>();
     for (const item of items) {
-      const target = session.review.targets?.[item.id] ?? session.chapterId ?? "";
+      const target = session.review.targets?.[item.id] ?? session.chapterId ?? automatic[item.id] ?? "";
       const list = groups.get(target) ?? [];
       list.push(item);
       groups.set(target, list);
@@ -603,12 +615,12 @@ export class StudyService {
     const revision = createHash("sha256")
       .update(JSON.stringify([sections, tasks, session.review, session.keepOriginals]))
       .digest("hex");
-    return { sections, revision, costs, review: session.review, tasks: tasks.filter((t) => t.path) };
+    return { sections, automatic, revision, costs, review: session.review, tasks: tasks.filter((t) => t.path) };
   }
 
   approveSession(sessionId: string, input: ApproveSessionInput) {
     const session = this.getSessionRow(sessionId);
-    const { sections, tasks, revision } = this.preview(sessionId);
+    const { sections, tasks, revision, automatic } = this.preview(sessionId);
     if (input.revision && revision !== input.revision)
       throw new HttpError(409, "Podgląd zmienił się. Odśwież sesję.");
     if (
@@ -622,12 +634,17 @@ export class StudyService {
       throw new HttpError(409, "Poczekaj na zakończenie zadań.");
     const ts = nowIso();
     const ids = this.db.transaction((tx) => {
+      const targets = { ...automatic, ...session.review.targets };
       const changed = sections.map((section) => {
         if (!section.title.trim()) throw new HttpError(409, "Wybierz rozdział");
         if (section.conflicts.length) throw new HttpError(409, "Rozstrzygnij duplikaty");
         const chapter = section.target.startsWith("new:")
           ? this.createChapter(session.bookId, { title: section.title })
           : this.getChapterRow(section.target);
+        // Keep the actual destination for cleanup of multi-chapter sessions.
+        for (const [itemId, target] of Object.entries(targets)) {
+          if (target === section.target) targets[itemId] = chapter.id;
+        }
         const previous = this.getChapterEntries(chapter.id);
         for (const entry of previous) {
           if (!section.entries.some((e) => e.id === entry.id))
@@ -671,7 +688,7 @@ export class StudyService {
         return chapter.id;
       });
       tx.update(sessions)
-        .set({ status: "approved", approvedAt: ts, updatedAt: ts })
+        .set({ status: "approved", approvedAt: ts, updatedAt: ts, review: { targets } })
         .where(eq(sessions.id, sessionId))
         .run();
       this.touchBook(session.bookId, tx);

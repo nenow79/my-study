@@ -114,17 +114,29 @@ export function BookScan({ id, compact = false }: { id: string; compact?: boolea
   );
 }
 export function DraftLinks({ books }: { books: Book[] }) {
-  const drafts = useRemote<(Session & { total: number; done: number; errors: number })[]>("/drafts");
+  const remove = useAction();
+  const drafts = useRemote<(Session & { chapterTitle?: string; total: number; done: number; errors: number })[]>("/drafts");
   if (!drafts.data?.length) return null;
   return (
     <Card>
       <h2 className="font-semibold">Niedokończone sesje</h2>
-      {drafts.data.map((s) => (
-        <Link className="mt-2 block text-teal-800 underline" key={s.id} to={"/sessions/" + s.id}>
-          Wznów · {books.find((b) => b.id === s.bookId)?.title} · {s.done}/{s.total} zdjęć · błędy{" "}
-          {s.errors}
-        </Link>
-      ))}
+      {drafts.data.map((s) => {
+        const name = [books.find(b => b.id === s.bookId)?.title, s.chapterTitle,
+          new Date(s.createdAt).toLocaleString("pl-PL")].filter(Boolean).join(" · ");
+        return (
+          <div key={s.id} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+            <Link className="text-teal-800 underline" to={"/sessions/" + s.id}>
+              Wznów · {name} · {s.done}/{s.total} zdjęć · błędy {s.errors}
+            </Link>
+            <Button variant="ghost" size="sm" className="text-red-700" disabled={remove.isPending}
+              onClick={() => {
+                if (window.confirm(`Trwale usunąć sesję „${name}” wraz z tekstem roboczym i tymczasowymi zdjęciami?`))
+                  remove.mutate({ path: "/sessions/" + s.id + "/cancel" });
+              }}>Usuń sesję</Button>
+          </div>
+        );
+      })}
+      {remove.error && <p role="alert" className="text-red-700">{remove.error.message}</p>}
     </Card>
   );
 }

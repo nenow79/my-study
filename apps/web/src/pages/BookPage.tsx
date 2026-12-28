@@ -1,3 +1,4 @@
+import { MoveToTrash } from "./TrashPage";
 import { BookScan } from "../components/Scans";
 import { formatFragments } from "../lib/utils";
 import { useState, type FormEvent } from "react";
@@ -95,6 +96,7 @@ export function BookPage() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
+            <MoveToTrash id={book.id} title={book.title} />
             <Button
               variant="outline"
               size="sm"

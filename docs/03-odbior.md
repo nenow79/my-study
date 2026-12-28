@@ -64,9 +64,26 @@ Odbiór lokalny przeprowadzono na Linux Mint 22, z produkcyjną kompilacją pod 
 
 ### Otwarte po wdrożeniu
 
-Brak dostępu do docelowego serwera i fizycznego telefonu w środowisku testowym. Konfigurację i procedurę aktualizacji opisuje [README](../README.md).
+Po wdrożeniu na serwerze Linux użytkownik potwierdził, że robienie zdjęć na żywo aparatem telefonu w aplikacji działa dobrze. Szczegółowe testy funkcji aparatu i trybu PWA pozostają do potwierdzenia. Konfigurację i procedurę aktualizacji opisuje [README](../README.md).
 
 - [ ] Uruchomić usługę systemd na Ubuntu i powtórzyć testy HTTPS, hasła, obu adresów wejściowych, SSE, głębokich tras i zakresu względem `/gry/` na docelowej domenie.
 - [ ] W Chrome na Androidzie i po instalacji z ikony sprawdzić tylną kamerę, zgodę i odmowę, ostrość drobnego druku, orientację, serię bez zapisu w galerii, latarkę, zoom oraz blokadę wygaszania.
 - [ ] Wykonać zdjęcia systemowym aparatem offline. Po odzyskaniu połączenia zaimportować je w PWA bez zgody na kamerę, zatwierdzić bez zachowywania oryginałów i sprawdzić pliki w galerii telefonu.
 - [ ] Po potwierdzeniu wysyłek zamknąć aplikację na telefonie, wznowić sesję na PC, sprawdzić bieżące wyniki OpenRouter, zatwierdzić oraz ręcznie wkleić cały rozdział do NotebookLM jako jedno źródło.
+
+## 3.4 Biblioteka — kosz i usuwanie sesji
+
+Użytkownik potwierdził uruchomienie poprzedniej wersji na serwerze Linux. Poniższe wyniki dotyczą lokalnych testów zmian po tym wdrożeniu. Schemat SQLite pozostaje bez zmian.
+
+- Linux, Node.js 24, tymczasowa baza SQLite. Test API potwierdził blokadę przy powiązanym szkicu, usunięcie tekstu roboczego, niezależne przywracanie książki i rozdziału, opróżnienie kosza oraz usunięcie przeterminowanego rozdziału po restarcie z przesuniętą datą usunięcia.
+- Test zdjęć z symulacją OpenRouter potwierdził brak dostępu do oryginału w koszu, odzyskanie identycznego pliku i zachowanie go po anulowaniu kolejnej sesji z tymczasowym zdjęciem.
+- Do sprawdzenia po aktualizacji pozostają nowe przyciski i potwierdzenia w przeglądarce oraz PWA.
+
+## Ciągłość tekstu przy ilustracji na początku strony
+
+Próbka lokalna `sample_pages/Photos-2-001`, strony 186–187. Na zdjęciu pierwsza strona kończy się na „(w przy-”. W pierwotnej transkrypcji model dopisał „[nieczytelne])”. Druga strona zawiera wykres, podpis i dalszy ciąg „padku mężczyzn)”.
+
+- Nowa instrukcja transkrypcji wymaga zachowania urwanych słów i ujęcia ilustracji z pełnym podpisem w cytat Markdown od `> **Początek ilustracji**` do `> **Koniec ilustracji**`. Po cytacie musi być pusta linia.
+- Gdy na kolejnych pełnych stronach wyraz kończy się przeniesieniem, a po oznaczonej ilustracji tekst zaczyna się małą literą, aplikacja łączy wyraz i kończy akapit. Następnie wstawia znacznik strony, ilustrację i resztę tekstu. Reguła działa podczas składania źródła, bez zmieniania zapisanych ujęć ani dodatkowego wywołania AI.
+- Sprawdzono składanie Markdown i TXT po ręcznym skorygowaniu końca strony i oznaczeniu wykresu według zdjęć. Przykład wynikowy to `186-187-ciaglosc.md` w katalogu próbki, poza Git. Testy automatyczne obejmują również lukę, fragment, niepełną ramkę i niepewny odczyt.
+- Do weryfikacji pozostaje rozpoznawanie granic przez OpenRouter na nowych zdjęciach. Stare transkrypcje bez oznaczeń wymagają ręcznej korekty lub ponownego rozpoznania z zachowanych zdjęć.

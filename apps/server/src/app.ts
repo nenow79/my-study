@@ -1,3 +1,4 @@
+import { registerTrash } from "./trash.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import fastifyStatic from "@fastify/static";
@@ -69,6 +70,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
         reply.header("Cache-Control", "private, no-store");
       });
       const queue = registerScans(api, db, config, service);
+      registerTrash(api, db, service, queue);
       api.get("/health", async () => ({ ok: true }));
 
       api.get("/books", async () => ({ books: service.listBooks() }));

@@ -33,6 +33,15 @@ Po zatrzymaniu trybu deweloperskiego ostatnie dwa polecenia uruchamiają wersję
 5. Porównaj zdjęcia z tekstem, sprawdź numerację i przypisania, rozstrzygnij duplikaty. „Zatwierdź zmiany” zapisuje materiał. Przed ponowieniem zadania o nieznanym wyniku sprawdź rozliczenie dostawcy.
 6. Wybierz „Kopiuj do NotebookLM”. W NotebookLM otwórz notatnik, dodaj źródło z wklejonego tekstu i wklej całość. Jeśli przeglądarka odmówi zapisu do schowka, skopiuj zaznaczony tekst ręcznie. Przyciski TXT i Markdown pobierają pliki z zatwierdzonym rozdziałem.
 
+Jeśli skanujesz jeden rozdział, możesz wybrać go raz przed rozpoczęciem sesji. W trybie „Rozpoznaj rozdziały ze zdjęć” aplikacja automatycznie wybiera jednoznacznie dopasowane rozdziały z tej książki. Gdy wszystkie wskazówki są zgodne, uzupełnia też zdjęcia bez rozpoznanego nagłówka. Sprawdź podsumowanie przed zatwierdzeniem. Możesz poprawić wybór przy zdjęciu lub użyć „Przypisz wszystkie bez rozdziału”.
+
+## Porządkowanie biblioteki
+
+- W sekcji „Niedokończone sesje” wybierz „Usuń sesję”. Po potwierdzeniu tekst roboczy i zdjęcia tymczasowe znikają bez możliwości przywrócenia. Wcześniej zapisane strony, ich zdjęcia i naliczone koszty pozostają.
+- Na stronie książki lub rozdziału wybierz „Usuń książkę” albo „Usuń rozdział”. Najpierw zatwierdź lub usuń powiązane sesje robocze.
+- W bibliotece otwórz „Kosz”. Przez 30 dni możesz przywrócić usunięte materiały. Jeśli książka i rozdział trafiły do kosza osobno, przywróć najpierw książkę, a potem rozdział.
+- „Opróżnij kosz” po potwierdzeniu usuwa całą zawartość kosza wraz z plikami. Serwer sprawdza termin automatycznego usuwania przy starcie i co godzinę.
+
 ## Beta na Ubuntu Server
 
 Wymagane są Node.js 24 dostępny jako `/usr/bin/node`, npm, nginx z istniejącym serwerem HTTPS dla `rajko.cloud`, narzędzie `htpasswd` z pakietu `apache2-utils` oraz rsync. Wersję produkcyjną buduj na docelowej platformie z katalogu projektu. Poniższe polecenia zakładają pierwsze wdrożenie i osobne konto systemowe.

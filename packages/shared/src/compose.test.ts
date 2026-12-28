@@ -120,3 +120,24 @@ test("separate fragments require explicit continuity", () => {
   ]);
   assert.match(text, /biało-\n\nczerwony/);
 });
+
+test("finishes a split paragraph before a leading chart and keeps its caption separate", () => {
+  const figure = [
+    "> **Początek ilustracji**", ">", "> **Wykres**", ">", "> Podpis autora.",
+    ">", "> Opis AI: Słupki.", ">", "> **Koniec ilustracji**",
+  ].join("\n");
+  const first = { kind: "page", pageNumber: 186, markdown: "oraz (w przy-" };
+  const second = { kind: "page", pageNumber: 187, markdown: figure + "\n\npadku mężczyzn) tekst.\n\nDalej." };
+  const body = composeChapterBody([first, second]);
+  assert.equal(body, "[Strona 186]\n\noraz (w przypadku mężczyzn) tekst.\n\n[Strona 187]\n\n" + figure + "\n\nDalej.");
+  assert.match(markdownToText(body), /Początek ilustracji[^]*Podpis autora[^]*Opis AI[^]*Koniec ilustracji[^]*Dalej/);
+  for (const other of [
+    { ...second, kind: "fragment" },
+    { ...second, pageNumber: 188 },
+    { ...second, markdown: second.markdown.replace("padku", "Nowy") },
+    { ...second, markdown: second.markdown.replace("> **Koniec ilustracji**", "") },
+    { ...second, markdown: second.markdown.replace("> Podpis autora.", "Podpis autora.") },
+  ]) assert.ok(composeChapterBody([first, other]).includes("przy-"));
+  const uncertain = { ...first, markdown: first.markdown + " [nieczytelne])" };
+  assert.ok(composeChapterBody([uncertain, second]).includes(uncertain.markdown));
+});

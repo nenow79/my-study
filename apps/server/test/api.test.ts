@@ -1,3 +1,4 @@
+import { openDb } from "../src/db/client.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -236,4 +237,49 @@ test("serves SPA fallback under configured public prefix", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("trash respects drafts, separate deletions, expiry and permanent removal", async (t) => {
+  const { dir, config } = makeConfig();
+  let app = await buildApp(config);
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const call = (method: "GET" | "POST" | "DELETE", path: string, payload?: object) =>
+    app.inject({ method, url: "/my-study/api" + path, payload });
+  const book = "/books/" + (await call("POST", "/books", { title: "Test" })).json().book.id;
+  const create = async (title: string) => "/chapters/" +
+    (await call("POST", book + "/chapters", { title })).json().chapter.id;
+  const a = await create("A");
+  const b = await create("B");
+  const session = "/sessions/" + (await call("POST", a + "/sessions")).json().session.id;
+  assert.equal((await call("DELETE", a)).statusCode, 409);
+  assert.equal((await call("DELETE", book)).statusCode, 409);
+  await call("POST", session + "/items", { kind: "text", markdown: "Szkic" });
+  assert.equal((await call("GET", session)).json().session.items.length, 1);
+  assert.deepEqual((await call("POST", session + "/cancel")).json().session.items, []);
+  assert.deepEqual((await call("GET", "/drafts")).json(), []);
+  assert.equal((await call("DELETE", a)).statusCode, 200);
+  assert.equal((await call("GET", book)).json().chapters.length, 1);
+  assert.equal((await call("DELETE", book)).statusCode, 200);
+  assert.equal((await call("GET", b + "/source")).statusCode, 404);
+  assert.equal((await call("GET", "/trash")).json().length, 2);
+  assert.equal((await call("POST", a + "/restore")).statusCode, 404);
+  assert.equal((await call("POST", book + "/restore")).statusCode, 200);
+  assert.equal((await call("GET", a)).statusCode, 404);
+  assert.equal((await call("POST", a + "/restore")).statusCode, 200);
+  assert.equal((await call("GET", book)).json().chapters.length, 2);
+  await call("DELETE", a);
+  await app.close();
+  const { sqlite } = openDb(config.dbPath);
+  sqlite.exec("UPDATE chapters SET deleted_at='2000-01-01' WHERE deleted_at IS NOT NULL");
+  sqlite.close();
+  app = await buildApp(config);
+  assert.deepEqual((await call("GET", "/trash")).json(), []);
+  assert.equal((await call("POST", a + "/restore")).statusCode, 404);
+  assert.equal((await call("GET", b)).statusCode, 200);
+  await call("DELETE", book);
+  assert.equal((await call("DELETE", "/trash")).json().count, 1);
+  assert.equal((await call("POST", book + "/restore")).statusCode, 404);
 });

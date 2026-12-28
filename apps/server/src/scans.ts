@@ -16,6 +16,7 @@ const changes = z.object({
   order: z.array(z.uuid()).optional(),
   item: z.uuid().optional(),
   following: z.boolean().optional(),
+  unassigned: z.boolean().optional(),
   target: z
     .union([
       z.uuid(),
@@ -40,6 +41,18 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
     for (const client of clients) client.write("data: change\n\n");
   }
   const queue = new Queue(db, config, notify);
+  function checkEntry(id: string) {
+    const entry = db.select().from(chapterEntries).where(eq(chapterEntries.id, id)).get();
+    if (!entry) throw new HttpError(404, "Brak wpisu");
+    service.getChapterRow(entry.chapterId);
+    return entry;
+  }
+  function visibleJob(id: string) {
+    const job = queue.get(id);
+    if (job?.bookId) service.getBookRow(job.bookId);
+    if (job?.entryId && job.path) checkEntry(job.entryId);
+    return job;
+  }
   const heartbeat = setInterval(() => {
     for (const client of clients) client.write(": alive\n\n");
   }, 15000);
@@ -90,6 +103,8 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
           id: row.id,
           bookId: row.bookId,
           chapterId: row.chapterId,
+          createdAt: row.createdAt,
+          chapterTitle: row.chapterId ? service.getChapterRow(row.chapterId).title : undefined,
           total: tasks.length,
           done: tasks.filter((t) => t.status === "done").length,
           errors: tasks.filter((t) => t.error).length,
@@ -103,9 +118,16 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
   api.patch("/sessions/:id", async (req) => {
     const { id } = idSchema.parse(req.params);
     const input = changes.parse(req.body);
-    const { review, sections } = service.preview(id);
+    const { review, sections, automatic } = service.preview(id);
     if (input.order) review.order = input.order;
-    if (input.item && input.target) {
+    if (input.unassigned && input.target) {
+      const session = service.getSessionDetail(id);
+      review.targets ??= {};
+      for (const row of session.items) {
+        if (!session.chapterId && !review.targets[row.id] && !automatic[row.id])
+          review.targets[row.id] = input.target;
+      }
+    } else if (input.item && input.target) {
       if (!service.getSessionDetail(id).items.some((i) => i.id === input.item))
         throw new HttpError(404, "Brak ujęcia");
       const items = service.getSessionDetail(id).items;
@@ -148,6 +170,7 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
     const { id, variant } = idSchema
       .extend({ variant: z.enum(["original", "thumb", "ai"]) })
       .parse(req.params);
+    visibleJob(id);
     const path = queue.file(id, variant);
     reply.header("Cache-Control", "private, no-store");
     if (variant === "original") reply.header("Content-Disposition", "attachment");
@@ -156,6 +179,7 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
       .send(createReadStream(path));
   });
   api.get("/books/:id/cost", async (req) => {
+    service.getBookRow(idSchema.parse(req.params).id);
     const tasks = db
       .select()
       .from(jobs)
@@ -199,20 +223,21 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
     queue.clean();
     return { book };
   });
-  api.get("/entries/:id/photos", async (req) =>
-    db
+  api.get("/entries/:id/photos", async (req) => {
+    checkEntry(idSchema.parse(req.params).id);
+    return db
       .select()
       .from(jobs)
       .where(eq(jobs.entryId, idSchema.parse(req.params).id))
       .all()
-      .filter((t) => t.path),
-  );
-  api.get("/jobs/:id", async (req) => queue.get(idSchema.parse(req.params).id) ?? null);
+      .filter((t) => t.path);
+  });
+  api.get("/jobs/:id", async (req) => visibleJob(idSchema.parse(req.params).id) ?? null);
   api.post("/jobs/:id/:action", async (req) => {
     const { id, action } = idSchema
       .extend({ action: z.enum(["retry", "better", "stop", "remove", "accept", "reject"]) })
       .parse(req.params);
-    const job = queue.get(id);
+    const job = visibleJob(id);
     if (!job) throw new HttpError(404, "Brak zadania");
     if (action === "stop") queue.stop(job);
     else if (action === "remove") {
@@ -244,8 +269,7 @@ export function registerScans(api: FastifyInstance, db: Db, config: AppConfig, s
   api.patch("/entries/:id", async (req) => {
     const { id } = idSchema.parse(req.params);
     const input = sessionItemInputSchema.extend({ version: z.number().int() }).parse(req.body);
-    const entry = db.select().from(chapterEntries).where(eq(chapterEntries.id, id)).get();
-    if (!entry) throw new HttpError(404, "Brak wpisu");
+    const entry = checkEntry(id);
     const ts = new Date().toISOString();
     db.transaction((tx) => {
       const changed = tx

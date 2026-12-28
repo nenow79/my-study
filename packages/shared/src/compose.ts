@@ -72,6 +72,28 @@ function appendBlock(out: string, block: string): string {
   return out ? `${out}\n\n${block}` : block;
 }
 
+// Only move explicitly delimited figures. A caption can span several paragraphs.
+function afterLeadingFigures(content: string) {
+  const lines = content.split("\n");
+  let i = 0;
+  while (lines[i] === "> **Początek ilustracji**") {
+    i++;
+    while (lines[i]?.startsWith(">") && lines[i] !== "> **Koniec ilustracji**") {
+      if (lines[i] === "> **Początek ilustracji**") return;
+      i++;
+    }
+    if (lines[i] !== "> **Koniec ilustracji**" || lines[i + 1] !== "") return;
+    i += 2;
+  }
+  if (!i || !LOWER_START.test(lines[i] ?? "")) return;
+  const end = lines.indexOf("", i);
+  return {
+    figures: lines.slice(0, i - 1).join("\n"),
+    paragraph: lines.slice(i, end < 0 ? undefined : end).join("\n"),
+    rest: end < 0 ? "" : lines.slice(end + 1).join("\n"),
+  };
+}
+
 export function composeChapterBody(entries: SourceEntry[]): string {
   let out = "";
   let currentPage: number | null = null;
@@ -103,7 +125,14 @@ export function composeChapterBody(entries: SourceEntry[]): string {
     } else {
       const trailing = out.match(TRAILING_HYPHEN_WORD);
       const leading = content.match(LEADING_WORD);
-      if (continuous && trailing && leading && LOWER_START.test(content)) {
+      const continuation = continuous && trailing && content.startsWith(">")
+        ? afterLeadingFigures(content)
+        : undefined;
+      if (continuation) {
+        const merged = out.slice(0, -1) + continuation.paragraph;
+        out = appendBlock(appendBlock(merged, marker), continuation.figures);
+        if (continuation.rest) out = appendBlock(out, continuation.rest);
+      } else if (continuous && trailing && leading && LOWER_START.test(content)) {
         const rest = content.slice(leading[1]!.length);
         const merged = out.slice(0, -1) + leading[1]!;
         out = rest ? `${merged} ${marker} ${rest.trimStart()}` : `${merged} ${marker}`;

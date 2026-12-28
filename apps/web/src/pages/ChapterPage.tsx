@@ -1,3 +1,4 @@
+import { MoveToTrash } from "./TrashPage";
 import { EntryEditor } from "../components/Scans";
 import { formatFragments } from "../lib/utils";
 import { useEffect, useMemo, useState } from "react";
@@ -110,6 +111,7 @@ export function ChapterPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <MoveToTrash id={chapter.id} title={titleLabel} bookId={book.id} />
             <Button
               variant="outline"
               size="sm"

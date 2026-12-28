@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useRemote, useAction, useSession, pending } from "./Scans";
-import { Import, Review, Assignment, type Preview } from "./Review";
+import { Import, Review, Assignment, AssignmentSummary, type Preview } from "./Review";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -128,7 +128,7 @@ export function DraftPanel({ detail, session }: DraftPanelProps) {
   };
 
   const onCancel = () => {
-    if (!window.confirm("Anulować sesję? Zmiany z wersji roboczej nie trafią do rozdziału.")) {
+    if (!window.confirm("Trwale usunąć sesję wraz z tekstem roboczym i tymczasowymi zdjęciami?")) {
       return;
     }
     cancelMutation.mutate();
@@ -159,6 +159,7 @@ export function DraftPanel({ detail, session }: DraftPanelProps) {
           block={block}
         />
       )}
+      {preview.data && <AssignmentSummary session={session} preview={preview.data} update={update} />}
       <p role="alert">
         {(preview.error ?? change.error ?? updateMutation.error ?? deleteMutation.error)?.message}
       </p>
@@ -302,7 +303,13 @@ export function DraftPanel({ detail, session }: DraftPanelProps) {
               Anuluj sesję
             </Button>
             <Button
-              onClick={() => approveMutation.mutate()}
+              onClick={() => {
+                const sections = preview.data?.sections ?? [];
+                if (sections.length > 1 && !window.confirm(
+                  "Zapisać ujęcia w kilku rozdziałach?\n" + sections.map(s => s.title).join("\n")
+                )) return;
+                approveMutation.mutate();
+              }}
               disabled={
                 blocked ||
                 !!editingId ||

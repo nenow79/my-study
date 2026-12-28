@@ -20,6 +20,7 @@ type Conflict = {
 };
 export type Preview = {
   revision: string;
+  automatic: Record<string, string>;
   costs: Pick<Task, "known" | "unknown" | "cost">[];
   tasks: Task[];
   review: { targets?: Record<string, string> };
@@ -252,6 +253,78 @@ export function Import({
     </div>
   );
 }
+function ChapterSelect({ bookId, preview, target, hint, label, onAssign }: {
+  bookId: string;
+  preview: Preview;
+  target: string;
+  hint: unknown;
+  label: string;
+  onAssign: (value: string) => void;
+}) {
+  const chapters = useChapters(bookId).data?.chapters;
+  const options = preview.sections.filter((s) => s.target.startsWith("new:"));
+  function assign(value: string) {
+    if (value === "new") {
+      const name = prompt("Tytuł nowego rozdziału", String(hint ?? ""))?.trim();
+      if (!name) return;
+      value = "new:" + name;
+    }
+    onAssign(value);
+  }
+  return (
+      <select
+        aria-label={label}
+        className="max-w-full rounded-lg border p-2"
+        value={target}
+        onChange={(e) => assign(e.target.value)}
+      >
+        <option value="" disabled>
+          Wybierz rozdział
+        </option>
+        {chapters?.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.number && c.number + ". "}{c.title}
+          </option>
+        ))}
+        {options.map((s) => (
+          <option key={s.target} value={s.target}>
+            {s.title}
+          </option>
+        ))}
+        <option value="new">+ Utwórz rozdział…</option>
+      </select>
+  );
+}
+
+export function AssignmentSummary({ session, preview, update }: {
+  session: Session;
+  preview: Preview;
+  update: Update;
+}) {
+  const count = session.items.filter(i =>
+    !session.chapterId && !preview.review.targets?.[i.id] && !preview.automatic?.[i.id]
+  ).length;
+  const hints = new Set(preview.tasks.map(t => t.result?.chapterTitle).filter(Boolean));
+  if (session.chapterId || !session.items.length) return null;
+  return (
+    <div className="my-3 space-y-2 rounded-xl bg-white p-3 text-sm">
+      {preview.sections.filter(s => s.target).map(s => (
+        <p key={s.target}>{s.title} · ujęcia: {session.items.filter(i =>
+          (preview.review.targets?.[i.id] ?? preview.automatic?.[i.id]) === s.target
+        ).length}</p>
+      ))}
+      {!!count && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Przypisz wszystkie bez rozdziału ({count})</span>
+          <ChapterSelect bookId={session.bookId} preview={preview} target=""
+            hint={hints.size === 1 ? [...hints][0] : null} label="Rozdział dla nieprzypisanych ujęć"
+            onAssign={target => update({ unassigned: true, target })} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Assignment({
   session,
   item,
@@ -263,7 +336,7 @@ export function Assignment({
   preview: Preview;
   update: Update;
 }) {
-  const chapters = useChapters(session.bookId).data?.chapters;
+
   const task = preview.tasks.find((t) => t.id === item.id);
   const action = useAction();
   const hints = session.items.map(
@@ -272,16 +345,8 @@ export function Assignment({
   const index = session.items.findIndex((row) => row.id === item.id);
   const previous = hints.slice(0, index).reverse().find(Boolean);
   const hint = hints[index] || previous || hints.find(Boolean);
-  const target = preview.review.targets?.[item.id] ?? session.chapterId ?? "";
-  const options = preview.sections.filter((s) => s.target.startsWith("new:"));
-  function assign(value: string) {
-    if (value === "new") {
-      const name = prompt("Tytuł nowego rozdziału", String(hint ?? ""))?.trim();
-      if (!name) return;
-      value = "new:" + name;
-    }
-    update({ item: item.id, target: value });
-  }
+  const auto = preview.automatic?.[item.id];
+  const target = preview.review.targets?.[item.id] ?? session.chapterId ?? auto ?? "";
   return (
     <div className="mb-3 space-y-2 text-sm">
       {task && <Photo task={task} />}
@@ -293,27 +358,9 @@ export function Assignment({
           Proponowany rozdział · {task?.result?.chapterNumber} {hint}
         </p>
       )}
-      <select
-        aria-label="Przypisanie rozdziału"
-        className="max-w-full rounded-lg border p-2"
-        value={target}
-        onChange={(e) => assign(e.target.value)}
-      >
-        <option value="" disabled>
-          Wybierz rozdział
-        </option>
-        {chapters?.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.title}
-          </option>
-        ))}
-        {options.map((s) => (
-          <option key={s.target} value={s.target}>
-            {s.title}
-          </option>
-        ))}
-        <option value="new">+ Utwórz rozdział…</option>
-      </select>
+      {auto && <p className="text-teal-700">Dopasowano automatycznie</p>}
+      <ChapterSelect bookId={session.bookId} preview={preview} target={target} hint={hint}
+        label="Przypisanie rozdziału" onAssign={value => update({ item: item.id, target: value })} />
       {target && index < session.items.length - 1 && (
         <Button
           variant="ghost"

@@ -87,7 +87,8 @@ export function LibraryPage() {
           <h1 className="text-3xl font-semibold tracking-tight text-stone-900">Biblioteka</h1>
           <p className="mt-1 text-stone-500">Twoje książki i przygotowane rozdziały do NotebookLM.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link className="self-center px-2 text-sm text-teal-700 underline" to="/trash">Kosz</Link>
           <StartScan books={books} />
           <Button onClick={() => setShowForm((value) => !value)}>
             <BookPlus className="h-4 w-4" />
