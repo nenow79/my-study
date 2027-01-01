@@ -16,6 +16,15 @@ const prefix = normalizePrefix(process.env.MY_STUDY_PUBLIC_PREFIX);
 
 export default defineConfig({
   base: prefix,
+  build: {
+    // Older workers may have cached the SPA fallback under index-*.js and .css.
+    rolldownOptions: {
+      output: {
+        entryFileNames: "assets/app-[hash].js",
+        assetFileNames: "assets/app-[name]-[hash][extname]",
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -52,7 +61,8 @@ export default defineConfig({
       workbox: {
         cacheId: "my-study-" + encodeURIComponent(prefix),
         navigateFallback: null,
-        globPatterns: ["**/*.{js,css,html,svg,png,ico}"],
+        // Let the browser load the app directly, even during a worker update.
+        globPatterns: ["**/*.{svg,png,ico}"],
       },
     }),
   ],
