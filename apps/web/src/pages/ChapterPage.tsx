@@ -1,10 +1,10 @@
 import { MoveToTrash } from "./TrashPage";
 import { Pages, useAction } from "../components/Scans";
 import { formatFragments } from "../lib/utils";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, FileText, PenLine } from "lucide-react";
+import { ArrowLeft, ArrowUp, Ellipsis, Download, FileText, PenLine } from "lucide-react";
 import {
   composeChapterBody,
   composeChapterSource,
@@ -93,6 +93,10 @@ export function ChapterPage() {
   const queryClient = useQueryClient();
   const [scrollToDraft, setScrollToDraft] = useState(false);
 
+  const heading = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [showActions, setShowActions] = useState(false);
+
   const detailQuery = useQuery({
     queryKey: ["chapter", id],
     queryFn: () => getChapter(id),
@@ -107,6 +111,17 @@ export function ChapterPage() {
   });
 
   const detail = detailQuery.data;
+  useEffect(() => {
+    const node = heading.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      setShowActions(entry.boundingClientRect.bottom <= 65);
+    }, { rootMargin: "-65px 0px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [detail?.chapter.id]);
+
   const draftSession = detail?.draftSession ?? null;
 
   useEffect(() => {
@@ -158,27 +173,8 @@ export function ChapterPage() {
   const titleLabel = chapter.number ? `${chapter.number}. ${chapter.title}` : chapter.title;
   const filename = safeFilename(`${book.title} - ${titleLabel}`);
 
-  return (
-    <div className="space-y-8">
-      <Link
-        to={`/books/${book.id}`}
-        className="inline-flex items-center gap-1 text-sm text-teal-700 hover:text-teal-800"
-      >
-        <ArrowLeft className="h-4 w-4" /> {book.title}
-      </Link>
-
-      <Card>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <ChapterHeading key={chapter.id} chapter={chapter} />
-            <p className="mt-2 text-sm text-stone-500">
-              {chapter.pageCount > 0 && `${chapter.pageCount} str. · `}
-              {formatFragments(entries.length)}
-              {composed.pageRange ? ` · zakres ${composed.pageRange}` : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <MoveToTrash id={chapter.id} title={titleLabel} bookId={book.id} />
+  const exportButtons = (
+    <>
             <Button
               variant="outline"
               size="sm"
@@ -203,6 +199,9 @@ export function ChapterPage() {
             >
               <FileText className="h-4 w-4" /> TXT
             </Button>
+    </>
+  );
+  const draftButton = (
             <Button
               onClick={() => {
                 if (draftSession) {
@@ -217,8 +216,67 @@ export function ChapterPage() {
               disabled={startDraft.isPending}
             >
               <PenLine className="h-4 w-4" />
-              {startDraft.isPending ? "Otwieranie…" : "Dodaj treść"}
+              {startDraft.isPending ? "Otwieranie…" : draftSession ? "Wróć do szkicu" : "Dodaj treść"}
             </Button>
+  );
+
+  return (
+    <div className="space-y-8 pb-20 md:pb-0">
+      {showActions && (
+        <nav aria-label="Akcje rozdziału"
+          className="fixed inset-x-0 bottom-0 z-20 mb-0! border-stone-200 border-t bg-white p-2 shadow-md md:top-[65px] md:bottom-auto md:border-t-0 md:border-b"
+          onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget) && menu.current) menu.current.open = false;
+          }}
+          onKeyDown={event => {
+            if (event.key === "Escape" && menu.current?.open) {
+              menu.current.open = false;
+              menu.current.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          <div className="mx-auto flex max-w-6xl items-center justify-center gap-2 md:px-4">
+            <span className="hidden min-w-0 flex-1 truncate font-semibold md:block">{titleLabel}</span>
+            {draftButton}
+            <details ref={menu} className="relative">
+              <summary className="flex h-10 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm hover:bg-stone-100">
+                <span className="hidden sm:inline">Więcej</span>
+                <Ellipsis aria-label="Więcej" />
+              </summary>
+              <div className="absolute right-0 bottom-full max-h-[65dvh] w-60 max-w-[75vw] space-y-3 overflow-auto rounded-xl border border-stone-200 bg-white p-3 shadow-lg md:top-full md:bottom-auto">
+                <CopyPanel text={composed.source} pageCount={composed.pageCount} entryCount={entries.length} />
+                <div className="flex gap-2">{exportButtons}</div>
+              </div>
+            </details>
+            <Button variant="ghost" size="sm" aria-label="Na górę" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+              <ArrowUp className="size-4" /><span className="hidden sm:inline">Na górę</span>
+            </Button>
+          </div>
+          {startDraft.error && <p role="alert" className="text-center text-sm text-red-700">{startDraft.error.message}</p>}
+        </nav>
+      )}
+      <Link
+        to={`/books/${book.id}`}
+        className="inline-flex items-center gap-1 text-sm text-teal-700 hover:text-teal-800"
+      >
+        <ArrowLeft className="h-4 w-4" /> {book.title}
+      </Link>
+
+      <div ref={heading}>
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <ChapterHeading key={chapter.id} chapter={chapter} />
+            <p className="mt-2 text-sm text-stone-500">
+              {chapter.pageCount > 0 && `${chapter.pageCount} str. · `}
+              {formatFragments(entries.length)}
+              {composed.pageRange ? ` · zakres ${composed.pageRange}` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <MoveToTrash id={chapter.id} title={titleLabel} bookId={book.id} />
+            {exportButtons}
+            {draftButton}
           </div>
         </div>
         {startDraft.error && <p className="mt-2 text-sm text-red-700">{startDraft.error.message}</p>}
@@ -231,6 +289,7 @@ export function ChapterPage() {
         </div>
       </Card>
 
+      </div>
       {approved
         .filter((other) => other !== id)
         .map((other) => (
@@ -254,7 +313,11 @@ export function ChapterPage() {
         )}
       </Card>
 
-      {draftSession && <DraftPanel detail={detail} session={draftSession} />}
+      {draftSession && (
+        <div className="md:[&>#draft-panel]:scroll-mt-36">
+          <DraftPanel detail={detail} session={draftSession} />
+        </div>
+      )}
     </div>
   );
 }
