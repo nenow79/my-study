@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
-import { searchKey } from "@my-study/shared";
+import { searchKey } from "@my-study/shared/compose";
 import { useRemote } from "../components/Scans";
 import { Card } from "../components/ui/card";
 import { Button } from "../components/ui/button";

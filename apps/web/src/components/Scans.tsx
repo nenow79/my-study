@@ -41,13 +41,28 @@ export function Events() {
   const client = useQueryClient();
   const [online, setOnline] = useState(true);
   useEffect(() => {
-    const stream = new EventSource(apiUrl("/events"));
-    stream.onmessage = () => {
-      setOnline(true);
-      void client.invalidateQueries();
+    function connect() {
+      const stream = new EventSource(apiUrl("/events"));
+      stream.onmessage = () => {
+        setOnline(true);
+        void client.invalidateQueries();
+      };
+      stream.onerror = () => setOnline(false);
+      return stream;
+    }
+
+    let stream = connect();
+    const disconnect = () => stream.close();
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) stream = connect();
     };
-    stream.onerror = () => setOnline(false);
-    return () => stream.close();
+    window.addEventListener("pagehide", disconnect);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("pagehide", disconnect);
+      window.removeEventListener("pageshow", restore);
+      disconnect();
+    };
   }, [client]);
   return online ? null : (
     <p role="alert" className="bg-amber-100 p-3">

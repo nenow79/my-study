@@ -11,7 +11,7 @@ import {
   countPages,
   formatPageRange,
   markdownToText,
-} from "@my-study/shared";
+} from "@my-study/shared/compose";
 import { createSession, getChapter } from "../lib/api";
 import { downloadText, safeFilename } from "../lib/download";
 import { Input } from "../components/ui/input";

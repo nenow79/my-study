@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { searchKey } from "@my-study/shared";
+import { searchKey } from "@my-study/shared/compose";
 import { MarkdownView } from "./MarkdownView";
 import { Button } from "./ui/button";
 

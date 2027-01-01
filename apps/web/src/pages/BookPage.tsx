@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download, FileText, Plus } from "lucide-react";
-import { markdownToText } from "@my-study/shared";
+import { markdownToText } from "@my-study/shared/compose";
 import { createChapter, getBook, getBookSource } from "../lib/api";
 import { downloadText, safeFilename } from "../lib/download";
 import { Button } from "../components/ui/button";

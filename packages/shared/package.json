@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./compose": {
+      "types": "./dist/compose.d.ts",
+      "default": "./dist/compose.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
